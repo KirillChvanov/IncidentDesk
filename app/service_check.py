@@ -1,9 +1,4 @@
-"""Служебные проверочные записи: показывают, что приложение пишет в БД и данные сохраняются.
-
-# TEMP: заменить. Это не часть предметной модели (ДН-01 – ДН-05): таблица
-# service_check_log и эти эндпоинты удаляются, когда появится схема происшествий и лиц.
-"""
-
+# TEMP: заменить после появления схемы БД
 import logging
 from datetime import datetime
 
@@ -17,7 +12,6 @@ log = logging.getLogger("incidentdesk")
 
 
 class CheckIn(BaseModel):
-    # Нулевой байт PostgreSQL в text не хранит: без шаблона такой запрос давал бы 500 (НФ-04).
     message: str = Field(
         min_length=1, max_length=200, pattern=r"^[^\x00]*$", examples=["проверка записи в БД"]
     )

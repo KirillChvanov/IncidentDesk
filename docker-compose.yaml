@@ -1,4 +1,3 @@
-# Приложение и PostgreSQL. Значения переменных берутся из .env (образец – .env.example).
 name: incidentdesk
 
 services:
@@ -9,16 +8,14 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?задайте POSTGRES_USER в .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
     volumes:
-      - pgdata:/var/lib/postgresql/data            # файлы БД
-      - ./db/init:/docker-entrypoint-initdb.d:ro   # SQL для пустой БД
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      # -h 127.0.0.1: во время первичной инициализации сервер ещё не слушает TCP.
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 3s
       retries: 12
     restart: unless-stopped
-    # Порт БД наружу не публикуется: к ней обращается только api по внутренней сети.
 
   api:
     build: .
@@ -34,7 +31,7 @@ services:
     ports:
       - "${API_PORT:-8000}:8000"
     volumes:
-      - applogs:/app/logs                          # файл app.log
+      - applogs:/app/logs
     depends_on:
       db:
         condition: service_healthy
