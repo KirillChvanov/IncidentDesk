@@ -17,7 +17,10 @@ log = logging.getLogger("incidentdesk")
 
 
 class CheckIn(BaseModel):
-    message: str = Field(min_length=1, max_length=200, examples=["проверка записи в БД"])
+    # Нулевой байт PostgreSQL в text не хранит: без шаблона такой запрос давал бы 500 (НФ-04).
+    message: str = Field(
+        min_length=1, max_length=200, pattern=r"^[^\x00]*$", examples=["проверка записи в БД"]
+    )
 
 
 class CheckOut(CheckIn):
