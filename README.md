@@ -57,7 +57,10 @@ cp .env.example .env
 
 ```bash
 docker compose up -d --build
+docker compose logs -f api
 ```
+
+В `.env` задайте `APP_STAND` (имя стенда) и `POSTGRES_PASSWORD`. Данные БД и файл `app.log` лежат в томах `pgdata` и `applogs` и сохраняются после `docker compose down`. Команда `docker compose down -v` удаляет их вместе с данными.
 
 ### Локально (без Docker)
 
@@ -65,7 +68,9 @@ docker compose up -d --build
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-# параметры подключения к PostgreSQL берутся из .env
+# параметры подключения к PostgreSQL: в .env замените POSTGRES_HOST=db на localhost
+set -a; source .env; set +a
+psql -h localhost -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f db/init/001_service_check.sql
 uvicorn app.main:app --reload
 ```
 
@@ -80,9 +85,11 @@ uvicorn app.main:app --reload
 ```
 .
 ├── app/                 # исходный код приложения
+├── db/init/             # SQL, выполняемый при создании пустой БД
 ├── docs/
 │   └── ТЗ.md            # техническое задание
 ├── .env.example         # переменные окружения без реальных значений
+├── .dockerignore
 ├── Dockerfile
 ├── docker-compose.yaml
 ├── requirements.txt
