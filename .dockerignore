@@ -1,0 +1,6 @@
+# В образ попадают только requirements.txt и app/ – остальное не передаётся в контекст сборки.
+**
+!requirements.txt
+!app/**
+**/__pycache__
+**/*.py[cod]
