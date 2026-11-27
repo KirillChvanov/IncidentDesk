@@ -1,6 +1,4 @@
--- Выполняется образом postgres один раз, при создании пустого каталога данных.
--- TEMP: заменить. Служебная таблица для проверки сохранности данных, не предметная модель.
--- Схема предметной модели появится в миграциях (ПР-06).
+-- TEMP: заменить после появления схемы БД
 CREATE TABLE service_check_log (
     id         bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     created_at timestamptz NOT NULL DEFAULT now(),

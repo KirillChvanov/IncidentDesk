@@ -1,4 +1,3 @@
-# Образ приложения IncidentDesk: сборка зависимостей и запуск из исходных файлов.
 FROM python:3.12.16-slim-trixie
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -8,13 +7,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Зависимости – отдельным слоем: при изменении кода они не переустанавливаются.
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 COPY app ./app
 
-# Приложение работает не от root; каталог логов принадлежит этому пользователю.
 RUN useradd --system --uid 10001 --no-create-home app \
     && mkdir logs \
     && chown app:app logs
