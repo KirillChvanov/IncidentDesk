@@ -1,0 +1,50 @@
+# Приложение и PostgreSQL. Значения переменных берутся из .env (образец – .env.example).
+name: incidentdesk
+
+services:
+  db:
+    image: postgres:16.16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?задайте POSTGRES_DB в .env}
+      POSTGRES_USER: ${POSTGRES_USER:?задайте POSTGRES_USER в .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data            # файлы БД
+      - ./db/init:/docker-entrypoint-initdb.d:ro   # SQL для пустой БД
+    healthcheck:
+      # -h 127.0.0.1: во время первичной инициализации сервер ещё не слушает TCP.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+    # Порт БД наружу не публикуется: к ней обращается только api по внутренней сети.
+
+  api:
+    build: .
+    image: incidentdesk-api:${IMAGE_TAG:-local}
+    environment:
+      APP_STAND: ${APP_STAND:-local}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      LOG_DIR: /app/logs
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      - applogs:/app/logs                          # файл app.log
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  applogs:
