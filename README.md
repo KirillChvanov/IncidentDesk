@@ -80,9 +80,9 @@ docker compose logs -f api
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-# параметры подключения к PostgreSQL: в .env замените POSTGRES_HOST=db на localhost
-set -a; source .env; set +a
-psql -h localhost -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f db/init/001_service_check.sql
+# пароль вашей локальной БД PostgreSQL
+export POSTGRES_PASSWORD=ваш_пароль
+psql -h localhost -U incidentdesk -d incidentdesk -f db/init/001_service_check.sql
 uvicorn app.main:app --reload
 ```
 

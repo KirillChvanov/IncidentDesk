@@ -1,8 +1,6 @@
 import logging
 import os
 import socket
-import sys
-from pathlib import Path
 
 import psycopg
 from fastapi import FastAPI, Request
@@ -11,24 +9,12 @@ from fastapi.responses import JSONResponse
 from app import service_check
 from app.db import connect
 
-
-def setup_logging() -> None:
-    formatter = logging.Formatter("%(asctime)s %(levelname)s %(message)s")
-    log = logging.getLogger("incidentdesk")
-    log.setLevel(logging.INFO)
-    handlers: list[logging.Handler] = [logging.StreamHandler(sys.stdout)]
-    log_dir = os.getenv("LOG_DIR")
-    if log_dir:
-        file_handler = logging.FileHandler(Path(log_dir) / "app.log", encoding="utf-8")
-        handlers.append(file_handler)
-        file_handler.setFormatter(formatter)
-        logging.getLogger("uvicorn.access").addHandler(file_handler)
-    for handler in handlers:
-        handler.setFormatter(formatter)
-        log.addHandler(handler)
-
-
-setup_logging()
+os.makedirs("logs", exist_ok=True)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(message)s",
+    handlers=[logging.StreamHandler(), logging.FileHandler("logs/app.log", encoding="utf-8")],
+)
 log = logging.getLogger("incidentdesk")
 
 app = FastAPI(title="IncidentDesk", version="0.2.0")
@@ -43,12 +29,11 @@ def database_unavailable(_: Request, error: psycopg.OperationalError) -> JSONRes
 
 @app.get("/health", tags=["Служебное"], summary="Проверка работоспособности приложения и БД")
 def health() -> JSONResponse:
-    body = {"status": "ok", "stand": os.getenv("APP_STAND") or socket.gethostname(), "db": "ok"}
+    stand = os.getenv("APP_STAND") or socket.gethostname()
     try:
         with connect() as conn:
             conn.execute("SELECT 1")
     except psycopg.Error as error:
         log.error("health: database unavailable: %s", error)
-        body |= {"status": "error", "db": "unavailable"}
-        return JSONResponse(status_code=503, content=body)
-    return JSONResponse(content=body)
+        return JSONResponse(status_code=503, content={"status": "error", "stand": stand, "db": "unavailable"})
+    return JSONResponse(content={"status": "ok", "stand": stand, "db": "ok"})
