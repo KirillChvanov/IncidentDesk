@@ -38,9 +38,8 @@ def count_incidents(date_from: date, date_to: date) -> PeriodCount:
 def count_person_incidents(person_id: PersonId) -> PersonCount:
     with connect() as conn:
         fetch_person(conn, person_id)
-        # DISTINCT: две роли в одном происшествии считаются один раз
         total = conn.execute(
-            "SELECT count(DISTINCT incident_id) AS n FROM participation WHERE person_id = %s", (person_id,)
+            "SELECT count(incident_id) AS n FROM participation WHERE person_id = %s", (person_id,)
         ).fetchone()
         roles = conn.execute(
             "SELECT role, count(*) AS n FROM participation WHERE person_id = %s GROUP BY role", (person_id,)
