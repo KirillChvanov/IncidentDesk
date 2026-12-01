@@ -86,6 +86,30 @@ TeamCity (проект IncidentDesk, конфигурация Build) запус�
 
 Запуск опубликованного образа: `docker pull kirillchvanov/incidentdesk:latest`.
 
+## Статический анализ
+
+Конвейер проверяет каждую ветку тремя анализаторами до сборки образа. Версии Pylint и Bandit записаны в `requirements-dev.txt`, они ставятся в отдельный образ `Dockerfile.analyze` и на стенды не попадают.
+
+| Анализатор | Что ищет | Сборка падает |
+|---|---|---|
+| Gitleaks 8.30.1 | пароли, ключи и токены в файлах | при любой находке |
+| Pylint | качество кода | при сообщениях уровня error и fatal |
+| Bandit | уязвимости в коде на Python | при находках уровня HIGH (высший у Bandit) |
+
+Запуск Pylint и Bandit у себя:
+
+```bash
+docker build -f Dockerfile.analyze -t incidentdesk-analyze .
+```
+
+```bash
+docker run --rm incidentdesk-analyze pylint app
+```
+
+```bash
+docker run --rm incidentdesk-analyze bandit -r app
+```
+
 ## Развёртывание
 
 Перед запуском скопируйте пример настроек и укажите свои значения (пароль БД):
@@ -156,7 +180,9 @@ uvicorn app.main:app --reload
 ├── .env.example         # переменные окружения без реальных значений
 ├── .dockerignore
 ├── Dockerfile
+├── Dockerfile.analyze   # образ для Pylint и Bandit
 ├── docker-compose.yaml
 ├── requirements.txt
+├── requirements-dev.txt # версии анализаторов
 └── README.md
 ```

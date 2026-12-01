@@ -1,0 +1,9 @@
+# Образ для статического анализа: на стенды не попадает
+FROM python:3.12.16-slim-trixie
+
+WORKDIR /src
+
+COPY requirements.txt requirements-dev.txt ./
+RUN pip install --no-cache-dir -r requirements.txt -r requirements-dev.txt
+
+COPY app ./app
