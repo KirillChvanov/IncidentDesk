@@ -9,12 +9,28 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
       retries: 12
     restart: unless-stopped
+
+  # Миграции схемы БД: применяет новые изменения из db/migrations и завершается
+  migrate:
+    image: liquibase:4.33
+    command: update
+    environment:
+      LIQUIBASE_COMMAND_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
+      LIQUIBASE_COMMAND_USERNAME: ${POSTGRES_USER}
+      LIQUIBASE_COMMAND_PASSWORD: ${POSTGRES_PASSWORD}
+      LIQUIBASE_COMMAND_CHANGELOG_FILE: changelog.sql
+      LIQUIBASE_SEARCH_PATH: /liquibase/changelog
+      LIQUIBASE_ANALYTICS_ENABLED: "false"
+    volumes:
+      - ./db/migrations:/liquibase/changelog:ro
+    depends_on:
+      db:
+        condition: service_healthy
 
   api:
     build: .
@@ -31,8 +47,8 @@ services:
     volumes:
       - applogs:/app/logs
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
 
 volumes:

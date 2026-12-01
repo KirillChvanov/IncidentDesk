@@ -151,12 +151,30 @@ curl -f http://localhost:8000/health
 
 Какой образ запускать, задаёт переменная `API_IMAGE` в `.env` стенда. На STAGE это `kirillchvanov/incidentdesk:dev`. Если переменной нет, образ собирается на месте из `Dockerfile`.
 
-### Схема БД
+### Схема БД и миграции
 
-Файлы `db/init/` PostgreSQL выполняет сам только при создании пустой базы. Если база уже есть, схему применяют вручную (имя пользователя и базы – из `.env`):
+Схема меняется только миграциями Liquibase 4.33 (сервис `migrate` в `docker-compose.yaml`). Изменения записаны по порядку в `db/migrations/changelog.sql`: новое изменение добавляется в конец файла отдельным `--changeset`, уже применённые не правятся. Liquibase помнит применённые в таблице `databasechangelog` и выполняет только новые. На пустой базе миграции применяются сами при `docker compose up`.
 
 ```bash
-sudo docker compose exec db psql -U incidentdesk -d incidentdesk -f /docker-entrypoint-initdb.d/001_schema.sql
+sudo docker compose run --rm migrate
+```
+
+```bash
+sudo docker compose run --rm migrate status
+```
+
+Отмена последнего изменения (выполняется строка `--rollback`):
+
+```bash
+sudo docker compose run --rm migrate rollback-count 1
+```
+
+Если в базе уже есть таблицы, созданные до перехода на Liquibase, один раз отметьте существующие изменения как применённые: `migrate changelog-sync` (все) или `migrate mark-next-changeset-ran` (по одному).
+
+На STAGE TeamCity перед развёртыванием сравнивает схемы TEST и STAGE, применяет миграции и проверяет, что схемы стали одинаковыми:
+
+```bash
+sh db/compare_schema.sh 10.211.55.11 10.211.55.12
 ```
 
 Актуальная схема БД лежит в `db/schema/schema.sql`. Выгружается она на стенде из каталога проекта:
@@ -173,8 +191,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 # пароль вашей локальной БД PostgreSQL
 export POSTGRES_PASSWORD=ваш_пароль
-psql -h localhost -U incidentdesk -d incidentdesk -f db/init/001_schema.sql
-psql -h localhost -U incidentdesk -d incidentdesk -f db/init/002_incident_reg_date_index.sql
+psql -h localhost -U incidentdesk -d incidentdesk -f db/migrations/changelog.sql
 uvicorn app.main:app --reload
 ```
 
@@ -225,7 +242,7 @@ python3 load/measure.py http://10.211.55.12:8000 <id лица>
 ```
 .
 ├── app/                 # исходный код приложения
-├── db/init/             # SQL, выполняемый при создании пустой БД
+├── db/migrations/       # изменения схемы для Liquibase
 ├── db/schema/           # актуальная схема БД (выгрузка pg_dump)
 ├── docs/
 │   └── ТЗ.md            # техническое задание
