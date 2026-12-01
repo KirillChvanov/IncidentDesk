@@ -93,3 +93,38 @@ def test_database_rejects_case_number_for_refusal():
             "INSERT INTO decision (incident_id, kind, decision_date, case_number) VALUES (%s, %s, %s, %s)",
             (incident_id, "отказано в возбуждении дела", "2026-01-20", "1"),
         )
+
+
+def test_filter_by_type_decision_and_period():
+    wanted = new_incident("2026-01-15")
+    new_incident("2025-12-31")
+    other_type = api.post("/api/v1/incidents", json={"reg_date": "2026-01-20", "type": "ДТП", "summary": "ДТП"})
+    assert other_type.status_code == 201
+    closed = new_incident("2026-01-25")
+    decision = {"kind": "отказано в возбуждении дела", "decision_date": "2026-01-26"}
+    assert api.put(f"/api/v1/incidents/{closed}/decision", json=decision).status_code == 200
+    params = {"type": "кража", "decision": "на рассмотрении", "date_from": "2026-01-01", "date_to": "2026-01-31"}
+    response = api.get("/api/v1/incidents", params=params)
+    assert [item["id"] for item in response.json()] == [wanted]
+    response = api.get("/api/v1/incidents", params={"decision": "отказано в возбуждении дела"})
+    assert [item["id"] for item in response.json()] == [closed]
+
+
+def test_filter_wrong_values_return_422():
+    wrong_period = {"date_from": "2026-02-01", "date_to": "2026-01-01"}
+    assert api.get("/api/v1/incidents", params=wrong_period).status_code == 422
+    assert api.get("/api/v1/incidents", params={"type": "поджог"}).status_code == 422
+
+
+def test_export_csv_with_filters():
+    new_incident()
+    data = {"reg_date": "2026-01-20", "type": "ДТП", "summary": "=2+2"}
+    assert api.post("/api/v1/incidents", json=data).status_code == 201
+    response = api.get("/api/v1/incidents/export.csv", params={"type": "ДТП"})
+    assert response.status_code == 200
+    # BOM в начале файла нужен, чтобы Excel не исказил кириллицу
+    assert response.content.startswith(b"\xef\xbb\xbf")
+    lines = response.content.decode("utf-8-sig").splitlines()
+    assert lines[0] == "Регистрационный номер;Дата регистрации;Тип;Фабула;Решение"
+    assert len(lines) == 2
+    assert lines[1].split(";")[1:] == ["2026-01-20", "ДТП", "'=2+2", "на рассмотрении"]

@@ -1,9 +1,11 @@
+import csv
+import io
 import logging
 from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Literal
 
 import psycopg
-from fastapi import APIRouter, Path
+from fastapi import APIRouter, Path, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.db import connect
@@ -18,6 +20,7 @@ DecisionKind = Literal[
     "возбуждено уголовное дело",
     "передано по территориальному признаку",
 ]
+DecisionStatus = Literal[DecisionKind, "на рассмотрении"]
 MOSCOW = timezone(timedelta(hours=3))
 IncidentId = Annotated[int, Path(ge=1, le=2147483647)]
 NO_NULL_BYTE = r"^[^\x00]*$"
@@ -135,11 +138,80 @@ def create_incident(data: IncidentIn) -> IncidentOut:
     return incident
 
 
-@router.get("", summary="Последние 100 происшествий, новые сверху")
-def list_incidents() -> list[IncidentOut]:
+def check_period(date_from: date | None, date_to: date | None) -> None:
+    if date_from and date_to and date_from > date_to:
+        raise AppError(422, "Начало периода не может быть позже его конца")
+
+
+def find_incidents(
+    type: str | None,
+    decision: str | None,
+    date_from: date | None,
+    date_to: date | None,
+    limit: int | None,
+) -> list[IncidentOut]:
+    check_period(date_from, date_to)
+    conditions = []
+    params = []
+    if type:
+        conditions.append("i.type = %s")
+        params.append(type)
+    if decision == "на рассмотрении":
+        conditions.append("d.kind IS NULL")
+    elif decision:
+        conditions.append("d.kind = %s")
+        params.append(decision)
+    if date_from:
+        conditions.append("i.reg_date >= %s")
+        params.append(date_from)
+    if date_to:
+        conditions.append("i.reg_date <= %s")
+        params.append(date_to)
+    query = SELECT_INCIDENT
+    if conditions:
+        query += " WHERE " + " AND ".join(conditions)
+    # LIMIT со значением NULL означает «без ограничения»
+    params.append(limit)
     with connect() as conn:
-        rows = conn.execute(SELECT_INCIDENT + " ORDER BY i.id DESC LIMIT 100").fetchall()
+        rows = conn.execute(query + " ORDER BY i.id DESC LIMIT %s", params).fetchall()
     return [to_incident(row) for row in rows]
+
+
+@router.get("", summary="Последние 100 происшествий с фильтрами, новые сверху", responses=ERROR_422)
+def list_incidents(
+    type: IncidentType | None = None,
+    decision: DecisionStatus | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> list[IncidentOut]:
+    return find_incidents(type, decision, date_from, date_to, 100)
+
+
+# Excel выполняет текст, начинающийся с этих знаков, как формулу
+def csv_text(value: str) -> str:
+    if value.startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
+
+@router.get("/export.csv", summary="Выгрузить список происшествий в CSV", responses=ERROR_422, response_class=Response)
+def export_incidents(
+    type: IncidentType | None = None,
+    decision: DecisionStatus | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> Response:
+    output = io.StringIO()
+    writer = csv.writer(output, delimiter=";")
+    writer.writerow(["Регистрационный номер", "Дата регистрации", "Тип", "Фабула", "Решение"])
+    for item in find_incidents(type, decision, date_from, date_to, None):
+        writer.writerow([item.reg_number, item.reg_date, item.type, csv_text(item.summary), item.status])
+    # utf-8-sig добавляет в начало BOM: по нему Excel понимает, что файл в UTF-8
+    return Response(
+        output.getvalue().encode("utf-8-sig"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="incidents.csv"'},
+    )
 
 
 @router.get("/{incident_id}", summary="Получить происшествие", responses=ERROR_422)

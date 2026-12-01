@@ -5,7 +5,7 @@ import pytest
 
 from app.db import connect
 
-SCHEMA = Path(__file__).parents[2] / "db" / "init" / "001_schema.sql"
+SCHEMA = Path(__file__).parents[2] / "db" / "migrations" / "changelog.sql"
 
 
 @pytest.fixture(scope="session", autouse=True)

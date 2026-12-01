@@ -34,8 +34,9 @@
 | Метод и путь | Что делает |
 |---|---|
 | `POST /api/v1/incidents` | зарегистрировать происшествие |
-| `GET /api/v1/incidents` | последние 100 происшествий, новые сверху |
+| `GET /api/v1/incidents` | последние 100 происшествий, новые сверху; фильтры `type`, `decision`, `date_from`, `date_to` |
 | `GET /api/v1/incidents/{id}` | одно происшествие |
+| `GET /api/v1/incidents/export.csv` | выгрузка списка в CSV с теми же фильтрами, открывается в Excel |
 | `PATCH /api/v1/incidents/{id}` | изменить дату регистрации, тип или фабулу |
 | `PUT /api/v1/incidents/{id}/decision` | зафиксировать или изменить решение |
 
@@ -55,8 +56,11 @@
 | `DELETE /api/v1/incidents/{id}/persons/{person_id}/{role}` | удалить связь |
 | `GET /api/v1/stats/incidents/count?date_from=&date_to=` | количество происшествий за период, границы включаются |
 | `GET /api/v1/stats/persons/{id}/incidents/count` | количество происшествий для лица с разбивкой по ролям |
+| `GET /api/v1/stats/incidents/by-month?date_from=&date_to=` | количество происшествий по месяцам и типам |
 
 Повторное добавление лица с той же ролью получает 409, начало периода позже конца – 422.
+
+Каждый запрос записывается в журнал: время, метод, путь без параметров и код ответа. Журнал виден по `docker compose logs api`.
 
 ## Стек
 
@@ -76,7 +80,7 @@
 
 ## Непрерывная интеграция
 
-TeamCity (проект IncidentDesk, конфигурация Build) запускает сборку на каждый push в любую ветку: образ собирается по `Dockerfile`. Для `dev` и `main` образ отправляется в Docker Hub, репозиторий `kirillchvanov/incidentdesk`:
+TeamCity (проект IncidentDesk) запускает сборку на каждый push. Конфигурация Build собирает все ветки, кроме `main`, конфигурация Build PROD – только `main`: образ собирается по `Dockerfile`. Для `dev` и `main` образ отправляется в Docker Hub, репозиторий `kirillchvanov/incidentdesk`:
 
 | Ветка | Теги образа |
 |---|---|
@@ -88,13 +92,14 @@ TeamCity (проект IncidentDesk, конфигурация Build) запус�
 
 ## Статический анализ
 
-Конвейер проверяет каждую ветку тремя анализаторами до сборки образа. Версии Pylint и Bandit записаны в `requirements-dev.txt`, они ставятся в отдельный образ `Dockerfile.analyze` и на стенды не попадают.
+Конвейер проверяет каждую ветку четырьмя анализаторами до сборки образа. Версии Pylint, Bandit и Squawk записаны в `requirements-dev.txt`, они ставятся в отдельный образ `Dockerfile.analyze` и на стенды не попадают.
 
 | Анализатор | Что ищет | Сборка падает |
 |---|---|---|
 | Gitleaks 8.30.1 | пароли, ключи и токены в файлах | при любой находке |
 | Pylint | качество кода | при сообщениях уровня error и fatal |
 | Bandit | уязвимости в коде на Python | при находках уровня HIGH (высший у Bandit) |
+| Squawk | опасные изменения схемы в SQL-файлах `db/` и `load/` | при любом предупреждении |
 
 Запуск Pylint и Bandit у себя:
 
@@ -109,6 +114,12 @@ docker run --rm incidentdesk-analyze pylint app
 ```bash
 docker run --rm incidentdesk-analyze bandit -r app
 ```
+
+```bash
+docker run --rm incidentdesk-analyze squawk "db/**/*.sql" "load/*.sql"
+```
+
+В `.squawk.toml` отключены три правила: `prefer-bigint-over-int` (диапазона `integer` для регистрации происшествий достаточно), `prefer-robust-stmts` (изменение схемы выполняется один раз) и `require-concurrent-index-creation` (таблицы небольшие, индекс строится за доли секунды). Выгрузка схемы `db/schema/` не проверяется: она не выполняется на БД.
 
 ## Развёртывание
 
@@ -143,12 +154,70 @@ curl -f http://localhost:8000/health
 
 Какой образ запускать, задаёт переменная `API_IMAGE` в `.env` стенда. На STAGE это `kirillchvanov/incidentdesk:dev`. Если переменной нет, образ собирается на месте из `Dockerfile`.
 
-### Схема БД
+### Схема БД и миграции
 
-Файлы `db/init/` PostgreSQL выполняет сам только при создании пустой базы. Если база уже есть, схему применяют вручную (имя пользователя и базы – из `.env`):
+Схема меняется только миграциями Liquibase 4.33 (сервис `migrate` в `docker-compose.yaml`). Изменения записаны по порядку в `db/migrations/changelog.sql`: новое изменение добавляется в конец файла отдельным `--changeset`, уже применённые не правятся. Liquibase помнит применённые в таблице `databasechangelog` и выполняет только новые. На пустой базе миграции применяются сами при `docker compose up`.
 
 ```bash
-sudo docker compose exec db psql -U incidentdesk -d incidentdesk -f /docker-entrypoint-initdb.d/001_schema.sql
+sudo docker compose run --rm migrate
+```
+
+```bash
+sudo docker compose run --rm migrate status
+```
+
+Отмена последнего изменения (выполняется строка `--rollback`):
+
+```bash
+sudo docker compose run --rm migrate rollback-count 1
+```
+
+Если в базе уже есть таблицы, созданные до перехода на Liquibase, один раз отметьте существующие изменения как применённые: `migrate changelog-sync` (все) или `migrate mark-next-changeset-ran` (по одному).
+
+### PROD (автоматически из `main`)
+
+После слияния `dev` в `main` конфигурация Build PROD делает по порядку:
+
+1. резервную копию БД PROD в `~/backups/incidentdesk-<номер сборки>.sql`;
+2. сравнение схем STAGE и PROD;
+3. `git pull` и `docker compose run --rm migrate` на PROD;
+4. повторное сравнение: схемы должны стать одинаковыми;
+5. обновление приложения из образа `kirillchvanov/incidentdesk:latest` и проверку `/health`.
+
+Восстановление из копии заменяет всю базу: приложение останавливают, базу пересоздают и загружают файл.
+
+```bash
+sudo docker compose stop api
+```
+
+```bash
+sudo docker compose exec -T db dropdb -U incidentdesk incidentdesk
+```
+
+```bash
+sudo docker compose exec -T db createdb -U incidentdesk incidentdesk
+```
+
+```bash
+sudo docker compose exec -T db psql -U incidentdesk -d incidentdesk < ~/backups/incidentdesk-<номер>.sql
+```
+
+```bash
+sudo docker compose up -d --no-build
+```
+
+### Сверка схем на STAGE
+
+На STAGE TeamCity перед развёртыванием сравнивает схемы TEST и STAGE, применяет миграции и проверяет, что схемы стали одинаковыми:
+
+```bash
+sh db/compare_schema.sh 10.211.55.11 10.211.55.12
+```
+
+Актуальная схема БД лежит в `db/schema/schema.sql`. Выгружается она на стенде из каталога проекта:
+
+```bash
+sh db/dump_schema.sh > db/schema/schema.sql
 ```
 
 ### Локально (без Docker)
@@ -159,7 +228,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 # пароль вашей локальной БД PostgreSQL
 export POSTGRES_PASSWORD=ваш_пароль
-psql -h localhost -U incidentdesk -d incidentdesk -f db/init/001_schema.sql
+psql -h localhost -U incidentdesk -d incidentdesk -f db/migrations/changelog.sql
 uvicorn app.main:app --reload
 ```
 
@@ -210,7 +279,8 @@ python3 load/measure.py http://10.211.55.12:8000 <id лица>
 ```
 .
 ├── app/                 # исходный код приложения
-├── db/init/             # SQL, выполняемый при создании пустой БД
+├── db/migrations/       # изменения схемы для Liquibase
+├── db/schema/           # актуальная схема БД (выгрузка pg_dump)
 ├── docs/
 │   └── ТЗ.md            # техническое задание
 ├── load/                # синтетические данные и замер скорости

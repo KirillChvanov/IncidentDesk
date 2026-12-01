@@ -1,3 +1,9 @@
+--liquibase formatted sql
+
+--changeset chvanov:1-schema
+SET lock_timeout = '5s';
+SET statement_timeout = '60s';
+
 -- Справочники
 CREATE TABLE incident_type (
     name text PRIMARY KEY
@@ -54,3 +60,20 @@ CREATE TABLE participation (
     role        text    NOT NULL REFERENCES person_role (name),
     PRIMARY KEY (incident_id, person_id, role)
 );
+--rollback DROP TABLE participation, person, decision, incident, person_role, incident_type;
+--rollback DROP SEQUENCE incident_number_seq, person_number_seq;
+
+--changeset chvanov:2-incident-reg-date-index
+SET lock_timeout = '5s';
+SET statement_timeout = '60s';
+
+-- Фильтр и подсчёт происшествий за период
+CREATE INDEX incident_reg_date_idx ON incident (reg_date);
+--rollback DROP INDEX incident_reg_date_idx;
+
+--changeset chvanov:3-participation-person-index
+SET lock_timeout = '5s';
+SET statement_timeout = '60s';
+-- Происшествия одного лица (ФТ-02)
+CREATE INDEX participation_person_idx ON participation (person_id);
+--rollback DROP INDEX participation_person_idx;

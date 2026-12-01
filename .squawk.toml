@@ -1,0 +1,8 @@
+# Почему правила отключены, описано в README, раздел «Статический анализ»
+excluded_rules = [
+    "prefer-bigint-over-int",
+    "prefer-robust-stmts",
+    "require-concurrent-index-creation",
+]
+excluded_paths = ["db/schema/*"]
+pg_version = "16"
