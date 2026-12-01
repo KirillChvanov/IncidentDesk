@@ -30,9 +30,10 @@ CREATE TABLE decision (
                       'отказано в возбуждении дела',
                       'возбуждено уголовное дело',
                       'передано по территориальному признаку')),
-    decision_date date    NOT NULL,
+    decision_date date    NOT NULL CHECK (decision_date <= current_date),
     case_number   text    UNIQUE CHECK (case_number ~ '^[0-9]+$'),
-    authority     text,
+    authority     text    CHECK (char_length(authority) <= 200),
+    CHECK (char_length(case_number) <= 50),
     CHECK ((kind = 'возбуждено уголовное дело') = (case_number IS NOT NULL)),
     CHECK ((kind = 'передано по территориальному признаку') = (authority IS NOT NULL))
 );

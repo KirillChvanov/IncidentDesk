@@ -12,5 +12,6 @@ def connect() -> psycopg.Connection:
         user=os.getenv("POSTGRES_USER", "incidentdesk"),
         password=os.getenv("POSTGRES_PASSWORD", ""),
         connect_timeout=3,
+        options="-c timezone=Europe/Moscow",
         row_factory=dict_row,
     )
