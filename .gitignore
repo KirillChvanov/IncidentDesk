@@ -18,3 +18,7 @@ logs/
 
 # Отчёты анализаторов
 reports/
+
+# Временные выгрузки при сравнении схем
+schema_first.sql
+schema_second.sql
