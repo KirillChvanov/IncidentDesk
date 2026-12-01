@@ -226,6 +226,13 @@ ALTER TABLE ONLY public.person_role
 
 
 --
+-- Name: incident_reg_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX incident_reg_date_idx ON public.incident USING btree (reg_date);
+
+
+--
 -- Name: decision decision_incident_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
