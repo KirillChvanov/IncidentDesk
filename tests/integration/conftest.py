@@ -13,6 +13,9 @@ def schema():
     # Тесты стирают таблицы, поэтому запускаются только на тестовой БД
     assert os.getenv("POSTGRES_DB", "").endswith("_test")
     with connect() as conn:
+        # Схема пересоздаётся, чтобы тесты можно было запускать повторно без docker compose down
+        conn.execute("DROP SCHEMA public CASCADE")
+        conn.execute("CREATE SCHEMA public")
         conn.execute(SCHEMA.read_text(encoding="utf-8"))
 
 
