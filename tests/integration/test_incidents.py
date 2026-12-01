@@ -114,3 +114,17 @@ def test_filter_wrong_values_return_422():
     wrong_period = {"date_from": "2026-02-01", "date_to": "2026-01-01"}
     assert api.get("/api/v1/incidents", params=wrong_period).status_code == 422
     assert api.get("/api/v1/incidents", params={"type": "поджог"}).status_code == 422
+
+
+def test_export_csv_with_filters():
+    new_incident()
+    data = {"reg_date": "2026-01-20", "type": "ДТП", "summary": "=2+2"}
+    assert api.post("/api/v1/incidents", json=data).status_code == 201
+    response = api.get("/api/v1/incidents/export.csv", params={"type": "ДТП"})
+    assert response.status_code == 200
+    # BOM в начале файла нужен, чтобы Excel не исказил кириллицу
+    assert response.content.startswith(b"\xef\xbb\xbf")
+    lines = response.content.decode("utf-8-sig").splitlines()
+    assert lines[0] == "Регистрационный номер;Дата регистрации;Тип;Фабула;Решение"
+    assert len(lines) == 2
+    assert lines[1].split(";")[1:] == ["2026-01-20", "ДТП", "'=2+2", "на рассмотрении"]

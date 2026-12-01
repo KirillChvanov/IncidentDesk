@@ -70,3 +70,10 @@ SET statement_timeout = '60s';
 -- Фильтр и подсчёт происшествий за период
 CREATE INDEX incident_reg_date_idx ON incident (reg_date);
 --rollback DROP INDEX incident_reg_date_idx;
+
+--changeset chvanov:3-participation-person-index
+SET lock_timeout = '5s';
+SET statement_timeout = '60s';
+-- Происшествия одного лица (ФТ-02)
+CREATE INDEX participation_person_idx ON participation (person_id);
+--rollback DROP INDEX participation_person_idx;
