@@ -29,6 +29,18 @@
 - количество происшествий по месяцам и типам;
 - экспорт списка происшествий в CSV.
 
+## API происшествий
+
+| Метод и путь | Что делает |
+|---|---|
+| `POST /api/v1/incidents` | зарегистрировать происшествие |
+| `GET /api/v1/incidents` | последние 100 происшествий, новые сверху |
+| `GET /api/v1/incidents/{id}` | одно происшествие |
+| `PATCH /api/v1/incidents/{id}` | изменить дату регистрации, тип или фабулу |
+| `PUT /api/v1/incidents/{id}/decision` | зафиксировать или изменить решение |
+
+Неверные данные получают ответ 422, несуществующее происшествие – 404, повторный номер уголовного дела – 409. Номер дела – не длиннее 50 цифр, название органа – до 200 символов.
+
 ## Стек
 
 - Python 3.12, FastAPI
@@ -86,6 +98,14 @@ sudo docker compose up -d --no-build
 
 Какой образ запускать, задаёт переменная `API_IMAGE` в `.env` стенда. На STAGE это `kirillchvanov/incidentdesk:dev`. Если переменной нет, образ собирается на месте из `Dockerfile`.
 
+### Схема БД
+
+Файлы `db/init/` PostgreSQL выполняет сам только при создании пустой базы. Если база уже есть, схему применяют вручную (имя пользователя и базы – из `.env`):
+
+```bash
+sudo docker compose exec db psql -U incidentdesk -d incidentdesk -f /docker-entrypoint-initdb.d/001_schema.sql
+```
+
 ### Локально (без Docker)
 
 ```bash
@@ -94,7 +114,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 # пароль вашей локальной БД PostgreSQL
 export POSTGRES_PASSWORD=ваш_пароль
-psql -h localhost -U incidentdesk -d incidentdesk -f db/init/001_service_check.sql
+psql -h localhost -U incidentdesk -d incidentdesk -f db/init/001_schema.sql
 uvicorn app.main:app --reload
 ```
 
