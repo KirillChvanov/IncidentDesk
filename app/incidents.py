@@ -18,6 +18,7 @@ DecisionKind = Literal[
     "возбуждено уголовное дело",
     "передано по территориальному признаку",
 ]
+DecisionStatus = Literal[DecisionKind, "на рассмотрении"]
 MOSCOW = timezone(timedelta(hours=3))
 IncidentId = Annotated[int, Path(ge=1, le=2147483647)]
 NO_NULL_BYTE = r"^[^\x00]*$"
@@ -135,10 +136,40 @@ def create_incident(data: IncidentIn) -> IncidentOut:
     return incident
 
 
-@router.get("", summary="Последние 100 происшествий, новые сверху")
-def list_incidents() -> list[IncidentOut]:
+def check_period(date_from: date | None, date_to: date | None) -> None:
+    if date_from and date_to and date_from > date_to:
+        raise AppError(422, "Начало периода не может быть позже его конца")
+
+
+@router.get("", summary="Последние 100 происшествий с фильтрами, новые сверху", responses=ERROR_422)
+def list_incidents(
+    type: IncidentType | None = None,
+    decision: DecisionStatus | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> list[IncidentOut]:
+    check_period(date_from, date_to)
+    conditions = []
+    params = []
+    if type:
+        conditions.append("i.type = %s")
+        params.append(type)
+    if decision == "на рассмотрении":
+        conditions.append("d.kind IS NULL")
+    elif decision:
+        conditions.append("d.kind = %s")
+        params.append(decision)
+    if date_from:
+        conditions.append("i.reg_date >= %s")
+        params.append(date_from)
+    if date_to:
+        conditions.append("i.reg_date <= %s")
+        params.append(date_to)
+    query = SELECT_INCIDENT
+    if conditions:
+        query += " WHERE " + " AND ".join(conditions)
     with connect() as conn:
-        rows = conn.execute(SELECT_INCIDENT + " ORDER BY i.id DESC LIMIT 100").fetchall()
+        rows = conn.execute(query + " ORDER BY i.id DESC LIMIT 100", params).fetchall()
     return [to_incident(row) for row in rows]
 
 
