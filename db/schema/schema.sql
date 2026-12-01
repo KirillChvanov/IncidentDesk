@@ -22,6 +22,40 @@ SET default_tablespace = '';
 SET default_table_access_method = heap;
 
 --
+-- Name: databasechangelog; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.databasechangelog (
+    id character varying(255) NOT NULL,
+    author character varying(255) NOT NULL,
+    filename character varying(255) NOT NULL,
+    dateexecuted timestamp without time zone NOT NULL,
+    orderexecuted integer NOT NULL,
+    exectype character varying(10) NOT NULL,
+    md5sum character varying(35),
+    description character varying(255),
+    comments character varying(255),
+    tag character varying(255),
+    liquibase character varying(20),
+    contexts character varying(255),
+    labels character varying(255),
+    deployment_id character varying(10)
+);
+
+
+--
+-- Name: databasechangeloglock; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.databasechangeloglock (
+    id integer NOT NULL,
+    locked boolean NOT NULL,
+    lockgranted timestamp without time zone,
+    lockedby character varying(255)
+);
+
+
+--
 -- Name: decision; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -154,6 +188,14 @@ CREATE TABLE public.person_role (
 
 
 --
+-- Name: databasechangeloglock databasechangeloglock_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.databasechangeloglock
+    ADD CONSTRAINT databasechangeloglock_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: decision decision_case_number_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -230,6 +272,13 @@ ALTER TABLE ONLY public.person_role
 --
 
 CREATE INDEX incident_reg_date_idx ON public.incident USING btree (reg_date);
+
+
+--
+-- Name: participation_person_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX participation_person_idx ON public.participation USING btree (person_id);
 
 
 --
