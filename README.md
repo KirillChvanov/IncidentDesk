@@ -169,6 +169,42 @@ uvicorn app.main:app --reload
 - Swagger UI (пользовательский интерфейс и документация API) – `http://localhost:8000/docs`
 - проверка работоспособности – `http://localhost:8000/health`
 
+## Тесты
+
+Тесты написаны на pytest. Юнит-тесты (`tests/unit`) проверяют проверку входных данных и правила без БД. Интеграционные (`tests/integration`) отправляют HTTP-запросы приложению и работают с отдельной временной PostgreSQL. Данные стендов тесты не трогают. Конвейер запускает оба набора на каждой ветке после сборки образа и до его публикации.
+
+Юнит-тесты:
+
+```bash
+docker compose -f docker-compose.test.yaml run --build --rm --no-deps tests python -m pytest tests/unit -v
+```
+
+Интеграционные тесты:
+
+```bash
+docker compose -f docker-compose.test.yaml run --build --rm tests python -m pytest tests/integration -v
+```
+
+Удаление тестовой БД после прогона:
+
+```bash
+docker compose -f docker-compose.test.yaml down
+```
+
+### Замер скорости статистики (НФ-01)
+
+Синтетические данные (10 000 происшествий, 3 000 лиц) загружаются на стенд STAGE:
+
+```bash
+sudo docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -1 -U $POSTGRES_USER -d $POSTGRES_DB' < load/generate_data.sql
+```
+
+Замер по 100 запросов к ФТ-01 и ФТ-02:
+
+```bash
+python3 load/measure.py http://10.211.55.12:8000 <id лица>
+```
+
 ## Структура репозитория
 
 ```
@@ -177,12 +213,17 @@ uvicorn app.main:app --reload
 ├── db/init/             # SQL, выполняемый при создании пустой БД
 ├── docs/
 │   └── ТЗ.md            # техническое задание
+├── load/                # синтетические данные и замер скорости
+├── tests/               # unit/ и integration/
 ├── .env.example         # переменные окружения без реальных значений
 ├── .dockerignore
 ├── Dockerfile
 ├── Dockerfile.analyze   # образ для Pylint и Bandit
+├── Dockerfile.test      # образ для тестов
 ├── docker-compose.yaml
+├── docker-compose.test.yaml # тестовая БД и запуск тестов
 ├── requirements.txt
 ├── requirements-dev.txt # версии анализаторов
+├── requirements-test.txt # версии библиотек для тестов
 └── README.md
 ```

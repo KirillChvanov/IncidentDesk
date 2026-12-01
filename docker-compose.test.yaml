@@ -1,0 +1,28 @@
+# Отдельное имя проекта, чтобы не задеть приложение на стенде TEST
+name: incidentdesk-tests
+
+services:
+  db:
+    image: postgres:16.16-alpine
+    environment:
+      POSTGRES_DB: incidentdesk_test
+      POSTGRES_USER: incidentdesk
+      # Без пароля: БД временная и снаружи недоступна
+      POSTGRES_HOST_AUTH_METHOD: trust
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U incidentdesk -d incidentdesk_test"]
+      interval: 2s
+      retries: 30
+
+  tests:
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: incidentdesk_test
+      POSTGRES_USER: incidentdesk
+      TEAMCITY_VERSION:
+    depends_on:
+      db:
+        condition: service_healthy
