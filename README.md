@@ -74,6 +74,18 @@ docker compose logs -f api
 
 В `.env` задайте `APP_STAND` (имя стенда) и `POSTGRES_PASSWORD`. Данные БД и файл `app.log` лежат в томах `pgdata` и `applogs` и сохраняются после `docker compose down`. Команда `docker compose down -v` удаляет их вместе с данными.
 
+### STAGE (из образа Docker Hub)
+
+После сборки ветки `dev` TeamCity сам обновляет STAGE: заходит на стенд по SSH и выполняет в каталоге проекта
+
+```bash
+git pull
+sudo docker compose pull
+sudo docker compose up -d --no-build
+```
+
+Какой образ запускать, задаёт переменная `API_IMAGE` в `.env` стенда. На STAGE это `kirillchvanov/incidentdesk:dev`. Если переменной нет, образ собирается на месте из `Dockerfile`.
+
 ### Локально (без Docker)
 
 ```bash

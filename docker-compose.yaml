@@ -18,7 +18,7 @@ services:
 
   api:
     build: .
-    image: incidentdesk-api:local
+    image: ${API_IMAGE:-incidentdesk-api:local}
     environment:
       APP_STAND: ${APP_STAND}
       POSTGRES_HOST: db
