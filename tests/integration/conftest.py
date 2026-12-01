@@ -1,0 +1,22 @@
+import os
+from pathlib import Path
+
+import pytest
+
+from app.db import connect
+
+SCHEMA = Path(__file__).parents[2] / "db" / "init" / "001_schema.sql"
+
+
+@pytest.fixture(scope="session", autouse=True)
+def schema():
+    # Тесты стирают таблицы, поэтому запускаются только на тестовой БД
+    assert os.getenv("POSTGRES_DB", "").endswith("_test")
+    with connect() as conn:
+        conn.execute(SCHEMA.read_text(encoding="utf-8"))
+
+
+@pytest.fixture(autouse=True)
+def clean_tables(schema):
+    with connect() as conn:
+        conn.execute("TRUNCATE participation, decision, incident, person")

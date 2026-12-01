@@ -1,6 +1,9 @@
 **
 !requirements.txt
+!requirements-dev.txt
+!requirements-test.txt
 !app/**
+!db/init/**
+!tests/**
 **/__pycache__
 **/*.py[cod]
-!requirements-dev.txt
