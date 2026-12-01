@@ -41,6 +41,23 @@
 
 Неверные данные получают ответ 422, несуществующее происшествие – 404, повторный номер уголовного дела – 409. Номер дела – не длиннее 50 цифр, название органа – до 200 символов, лишние поля в запросе не принимаются. Даты регистрации и решения не могут быть позже сегодняшней (по московскому времени).
 
+## API лиц и статистики
+
+| Метод и путь | Что делает |
+|---|---|
+| `POST /api/v1/persons` | добавить лицо |
+| `GET /api/v1/persons?last_name=` | найти по части фамилии без учёта регистра, не больше 100 |
+| `GET /api/v1/persons/{id}` | одно лицо |
+| `PATCH /api/v1/persons/{id}` | изменить сведения о лице |
+| `POST /api/v1/incidents/{id}/persons` | связать лицо с происшествием |
+| `GET /api/v1/incidents/{id}/persons` | лица в происшествии и их роли |
+| `PUT /api/v1/incidents/{id}/persons/{person_id}/{role}` | изменить роль |
+| `DELETE /api/v1/incidents/{id}/persons/{person_id}/{role}` | удалить связь |
+| `GET /api/v1/stats/incidents/count?date_from=&date_to=` | количество происшествий за период, границы включаются |
+| `GET /api/v1/stats/persons/{id}/incidents/count` | количество происшествий для лица с разбивкой по ролям |
+
+Повторное добавление лица с той же ролью получает 409, начало периода позже конца – 422.
+
 ## Стек
 
 - Python 3.12, FastAPI
@@ -68,6 +85,30 @@ TeamCity (проект IncidentDesk, конфигурация Build) запус�
 | остальные | образ не публикуется |
 
 Запуск опубликованного образа: `docker pull kirillchvanov/incidentdesk:latest`.
+
+## Статический анализ
+
+Конвейер проверяет каждую ветку тремя анализаторами до сборки образа. Версии Pylint и Bandit записаны в `requirements-dev.txt`, они ставятся в отдельный образ `Dockerfile.analyze` и на стенды не попадают.
+
+| Анализатор | Что ищет | Сборка падает |
+|---|---|---|
+| Gitleaks 8.30.1 | пароли, ключи и токены в файлах | при любой находке |
+| Pylint | качество кода | при сообщениях уровня error и fatal |
+| Bandit | уязвимости в коде на Python | при находках уровня HIGH (высший у Bandit) |
+
+Запуск Pylint и Bandit у себя:
+
+```bash
+docker build -f Dockerfile.analyze -t incidentdesk-analyze .
+```
+
+```bash
+docker run --rm incidentdesk-analyze pylint app
+```
+
+```bash
+docker run --rm incidentdesk-analyze bandit -r app
+```
 
 ## Развёртывание
 
@@ -139,7 +180,9 @@ uvicorn app.main:app --reload
 ├── .env.example         # переменные окружения без реальных значений
 ├── .dockerignore
 ├── Dockerfile
+├── Dockerfile.analyze   # образ для Pylint и Bandit
 ├── docker-compose.yaml
 ├── requirements.txt
+├── requirements-dev.txt # версии анализаторов
 └── README.md
 ```
