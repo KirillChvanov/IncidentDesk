@@ -6,7 +6,7 @@ import psycopg
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app import service_check
+from app import errors, incidents
 from app.db import connect
 
 os.makedirs("logs", exist_ok=True)
@@ -17,8 +17,9 @@ logging.basicConfig(
 )
 log = logging.getLogger("incidentdesk")
 
-app = FastAPI(title="IncidentDesk", version="0.2.0")
-app.include_router(service_check.router)
+app = FastAPI(title="IncidentDesk", version="0.3.0")
+errors.register(app)
+app.include_router(incidents.router)
 
 
 @app.exception_handler(psycopg.OperationalError)
