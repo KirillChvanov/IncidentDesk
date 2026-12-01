@@ -80,7 +80,7 @@
 
 ## Непрерывная интеграция
 
-TeamCity (проект IncidentDesk, конфигурация Build) запускает сборку на каждый push в любую ветку: образ собирается по `Dockerfile`. Для `dev` и `main` образ отправляется в Docker Hub, репозиторий `kirillchvanov/incidentdesk`:
+TeamCity (проект IncidentDesk) запускает сборку на каждый push. Конфигурация Build собирает все ветки, кроме `main`, конфигурация Build PROD – только `main`: образ собирается по `Dockerfile`. Для `dev` и `main` образ отправляется в Docker Hub, репозиторий `kirillchvanov/incidentdesk`:
 
 | Ветка | Теги образа |
 |---|---|
@@ -173,6 +173,40 @@ sudo docker compose run --rm migrate rollback-count 1
 ```
 
 Если в базе уже есть таблицы, созданные до перехода на Liquibase, один раз отметьте существующие изменения как применённые: `migrate changelog-sync` (все) или `migrate mark-next-changeset-ran` (по одному).
+
+### PROD (автоматически из `main`)
+
+После слияния `dev` в `main` конфигурация Build PROD делает по порядку:
+
+1. резервную копию БД PROD в `~/backups/incidentdesk-<номер сборки>.sql`;
+2. сравнение схем STAGE и PROD;
+3. `git pull` и `docker compose run --rm migrate` на PROD;
+4. повторное сравнение: схемы должны стать одинаковыми;
+5. обновление приложения из образа `kirillchvanov/incidentdesk:latest` и проверку `/health`.
+
+Восстановление из копии заменяет всю базу: приложение останавливают, базу пересоздают и загружают файл.
+
+```bash
+sudo docker compose stop api
+```
+
+```bash
+sudo docker compose exec -T db dropdb -U incidentdesk incidentdesk
+```
+
+```bash
+sudo docker compose exec -T db createdb -U incidentdesk incidentdesk
+```
+
+```bash
+sudo docker compose exec -T db psql -U incidentdesk -d incidentdesk < ~/backups/incidentdesk-<номер>.sql
+```
+
+```bash
+sudo docker compose up -d --no-build
+```
+
+### Сверка схем на STAGE
 
 На STAGE TeamCity перед развёртыванием сравнивает схемы TEST и STAGE, применяет миграции и проверяет, что схемы стали одинаковыми:
 
