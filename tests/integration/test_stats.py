@@ -44,3 +44,14 @@ def test_two_roles_in_one_incident_counted_once():
 
 def test_count_for_missing_person_returns_404():
     assert api.get(f"/api/v1/stats/persons/{MISSING_ID}/incidents/count").status_code == 404
+
+
+def test_count_by_month_and_type():
+    for reg_date in ("2026-01-05", "2026-01-20", "2026-02-01"):
+        new_incident(reg_date)
+    params = {"date_from": "2026-01-01", "date_to": "2026-12-31"}
+    response = api.get("/api/v1/stats/incidents/by-month", params=params)
+    assert response.json() == [
+        {"month": "2026-01", "type": "кража", "count": 2},
+        {"month": "2026-02", "type": "кража", "count": 1},
+    ]

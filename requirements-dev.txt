@@ -1,2 +1,3 @@
 pylint==4.1.5
 bandit==1.9.4
+squawk-cli==2.74.0

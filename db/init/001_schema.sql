@@ -1,3 +1,6 @@
+SET lock_timeout = '5s';
+SET statement_timeout = '60s';
+
 -- Справочники
 CREATE TABLE incident_type (
     name text PRIMARY KEY

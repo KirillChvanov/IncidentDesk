@@ -34,7 +34,7 @@
 | Метод и путь | Что делает |
 |---|---|
 | `POST /api/v1/incidents` | зарегистрировать происшествие |
-| `GET /api/v1/incidents` | последние 100 происшествий, новые сверху |
+| `GET /api/v1/incidents` | последние 100 происшествий, новые сверху; фильтры `type`, `decision`, `date_from`, `date_to` |
 | `GET /api/v1/incidents/{id}` | одно происшествие |
 | `PATCH /api/v1/incidents/{id}` | изменить дату регистрации, тип или фабулу |
 | `PUT /api/v1/incidents/{id}/decision` | зафиксировать или изменить решение |
@@ -55,6 +55,7 @@
 | `DELETE /api/v1/incidents/{id}/persons/{person_id}/{role}` | удалить связь |
 | `GET /api/v1/stats/incidents/count?date_from=&date_to=` | количество происшествий за период, границы включаются |
 | `GET /api/v1/stats/persons/{id}/incidents/count` | количество происшествий для лица с разбивкой по ролям |
+| `GET /api/v1/stats/incidents/by-month?date_from=&date_to=` | количество происшествий по месяцам и типам |
 
 Повторное добавление лица с той же ролью получает 409, начало периода позже конца – 422.
 
@@ -88,13 +89,14 @@ TeamCity (проект IncidentDesk, конфигурация Build) запус�
 
 ## Статический анализ
 
-Конвейер проверяет каждую ветку тремя анализаторами до сборки образа. Версии Pylint и Bandit записаны в `requirements-dev.txt`, они ставятся в отдельный образ `Dockerfile.analyze` и на стенды не попадают.
+Конвейер проверяет каждую ветку четырьмя анализаторами до сборки образа. Версии Pylint, Bandit и Squawk записаны в `requirements-dev.txt`, они ставятся в отдельный образ `Dockerfile.analyze` и на стенды не попадают.
 
 | Анализатор | Что ищет | Сборка падает |
 |---|---|---|
 | Gitleaks 8.30.1 | пароли, ключи и токены в файлах | при любой находке |
 | Pylint | качество кода | при сообщениях уровня error и fatal |
 | Bandit | уязвимости в коде на Python | при находках уровня HIGH (высший у Bandit) |
+| Squawk | опасные изменения схемы в SQL-файлах `db/` и `load/` | при любом предупреждении |
 
 Запуск Pylint и Bandit у себя:
 
@@ -109,6 +111,12 @@ docker run --rm incidentdesk-analyze pylint app
 ```bash
 docker run --rm incidentdesk-analyze bandit -r app
 ```
+
+```bash
+docker run --rm incidentdesk-analyze squawk "db/**/*.sql" "load/*.sql"
+```
+
+В `.squawk.toml` отключены три правила: `prefer-bigint-over-int` (диапазона `integer` для регистрации происшествий достаточно), `prefer-robust-stmts` (изменение схемы выполняется один раз) и `require-concurrent-index-creation` (таблицы небольшие, индекс строится за доли секунды). Выгрузка схемы `db/schema/` не проверяется: она не выполняется на БД.
 
 ## Развёртывание
 
@@ -151,6 +159,12 @@ curl -f http://localhost:8000/health
 sudo docker compose exec db psql -U incidentdesk -d incidentdesk -f /docker-entrypoint-initdb.d/001_schema.sql
 ```
 
+Актуальная схема БД лежит в `db/schema/schema.sql`. Выгружается она на стенде из каталога проекта:
+
+```bash
+sh db/dump_schema.sh > db/schema/schema.sql
+```
+
 ### Локально (без Docker)
 
 ```bash
@@ -160,6 +174,7 @@ pip install -r requirements.txt
 # пароль вашей локальной БД PostgreSQL
 export POSTGRES_PASSWORD=ваш_пароль
 psql -h localhost -U incidentdesk -d incidentdesk -f db/init/001_schema.sql
+psql -h localhost -U incidentdesk -d incidentdesk -f db/init/002_incident_reg_date_index.sql
 uvicorn app.main:app --reload
 ```
 
@@ -211,6 +226,7 @@ python3 load/measure.py http://10.211.55.12:8000 <id лица>
 .
 ├── app/                 # исходный код приложения
 ├── db/init/             # SQL, выполняемый при создании пустой БД
+├── db/schema/           # актуальная схема БД (выгрузка pg_dump)
 ├── docs/
 │   └── ТЗ.md            # техническое задание
 ├── load/                # синтетические данные и замер скорости

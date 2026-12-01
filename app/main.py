@@ -17,7 +17,7 @@ logging.basicConfig(
 )
 log = logging.getLogger("incidentdesk")
 
-app = FastAPI(title="IncidentDesk", version="0.4.0")
+app = FastAPI(title="IncidentDesk", version="0.5.0")
 errors.register(app)
 app.include_router(incidents.router)
 app.include_router(persons.router)

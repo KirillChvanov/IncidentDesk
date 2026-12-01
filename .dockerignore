@@ -3,7 +3,9 @@
 !requirements-dev.txt
 !requirements-test.txt
 !app/**
-!db/init/**
+!db/**
+!load/**
+!.squawk.toml
 !tests/**
 **/__pycache__
 **/*.py[cod]
