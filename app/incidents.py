@@ -1,5 +1,5 @@
 import logging
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Literal
 
 import psycopg
@@ -7,7 +7,7 @@ from fastapi import APIRouter, Path
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.db import connect
-from app.errors import AppError
+from app.errors import ERROR_422, AppError
 
 router = APIRouter(prefix="/api/v1/incidents", tags=["Происшествия"])
 log = logging.getLogger("incidentdesk")
@@ -18,6 +18,7 @@ DecisionKind = Literal[
     "возбуждено уголовное дело",
     "передано по территориальному признаку",
 ]
+MOSCOW = timezone(timedelta(hours=3))
 IncidentId = Annotated[int, Path(ge=1, le=2147483647)]
 NO_NULL_BYTE = r"^[^\x00]*$"
 SELECT_INCIDENT = (
@@ -110,12 +111,16 @@ def lock_incident(conn: psycopg.Connection, incident_id: int) -> None:
     conn.execute("SELECT id FROM incident WHERE id = %s FOR UPDATE", (incident_id,))
 
 
+def today() -> date:
+    return datetime.now(MOSCOW).date()
+
+
 def check_reg_date(reg_date: date) -> None:
-    if reg_date > date.today():
+    if reg_date > today():
         raise AppError(422, "Дата регистрации не может быть позже сегодняшней")
 
 
-@router.post("", status_code=201, summary="Зарегистрировать происшествие")
+@router.post("", status_code=201, summary="Зарегистрировать происшествие", responses=ERROR_422)
 def create_incident(data: IncidentIn) -> IncidentOut:
     check_reg_date(data.reg_date)
     with connect() as conn:
@@ -137,13 +142,13 @@ def list_incidents() -> list[IncidentOut]:
     return [to_incident(row) for row in rows]
 
 
-@router.get("/{incident_id}", summary="Получить происшествие")
+@router.get("/{incident_id}", summary="Получить происшествие", responses=ERROR_422)
 def get_incident(incident_id: IncidentId) -> IncidentOut:
     with connect() as conn:
         return fetch_incident(conn, incident_id)
 
 
-@router.patch("/{incident_id}", summary="Изменить происшествие")
+@router.patch("/{incident_id}", summary="Изменить происшествие", responses=ERROR_422)
 def update_incident(incident_id: IncidentId, data: IncidentPatch) -> IncidentOut:
     changes = data.model_dump(exclude_unset=True)
     if None in changes.values():
@@ -164,7 +169,11 @@ def update_incident(incident_id: IncidentId, data: IncidentPatch) -> IncidentOut
     return incident
 
 
-@router.put("/{incident_id}/decision", summary="Зафиксировать или изменить решение по происшествию")
+@router.put(
+    "/{incident_id}/decision",
+    summary="Зафиксировать или изменить решение по происшествию",
+    responses=ERROR_422,
+)
 def set_decision(incident_id: IncidentId, data: DecisionIn) -> IncidentOut:
     if (data.kind == "возбуждено уголовное дело") != (data.case_number is not None):
         raise AppError(422, "Номер дела указывается только для возбуждённого уголовного дела и обязателен для него")
@@ -175,6 +184,8 @@ def set_decision(incident_id: IncidentId, data: DecisionIn) -> IncidentOut:
         old = fetch_incident(conn, incident_id)
         if data.decision_date < old.reg_date:
             raise AppError(422, "Дата решения не может быть раньше даты регистрации")
+        if data.decision_date > today():
+            raise AppError(422, "Дата решения не может быть позже сегодняшней")
         try:
             conn.execute(
                 "INSERT INTO decision (incident_id, kind, decision_date, case_number, authority)"
